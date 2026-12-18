@@ -1015,15 +1015,16 @@ function loop(now) {
     else if (now - waitT0 > 1500) { state = 'playing'; noAudio = true; t0wall = now - t * 1000; }
   }
   if (state === 'playing') {
+    const prev = t;
     t = (now - t0wall) / 1000;
     // follow the sound only while it really plays (not in the no-sound fallback, not while
     // it loads or seeks): otherwise the picture would snap back to the sound's 0
     if (!noAudio && !snd.paused && !snd.ended && !snd.seeking && snd.readyState >= 3 && t < snd.duration) {
       const d = snd.currentTime - t;
-      // a sound that stalled while loading catches up with the picture (it never jumps back);
-      // small drift: the picture follows the sound
-      if (d < -0.5 && t < snd.duration - 0.2) snd.currentTime = t;
-      else if (Math.abs(d) > 0.05) { t = snd.currentTime; t0wall = now - t * 1000; }
+      // a sound that stalled while loading seeks ahead of the picture (0.2 s covers the seek);
+      // small drift: the picture follows the sound, but never backwards (it holds instead)
+      if (d < -0.5 && t < snd.duration - 0.4) snd.currentTime = t + 0.2;
+      else if (Math.abs(d) > 0.05) { t = Math.max(prev, snd.currentTime); t0wall = now - t * 1000; }
     }
     render(t);
   }
@@ -1053,10 +1054,13 @@ stage.addEventListener('click', (e) => {
 // late sound joins the picture where it is (the picture never jumps back)
 snd.addEventListener('playing', () => {
   if (state === 'playing' && noAudio) {
-    noAudio = false;
-    if (t < snd.duration - 0.2) snd.currentTime = t; else snd.pause();
+    // too close to the end: stay silent (noAudio stays set, so this pause doesn't freeze)
+    if (t < snd.duration - 0.4) { noAudio = false; snd.currentTime = t + 0.2; } else snd.pause();
   }
 });
+// the sound restarted from outside while paused (lock screen, Control Center, headphones):
+// resume the picture the same way a tap does
+snd.addEventListener('play', () => { if (state === 'paused') start(t); });
 // a call, a notification or the screen lock pauses the sound: freeze and ask for a tap
 snd.addEventListener('pause', () => { if (!snd.ended && state === 'playing' && !noAudio) freeze(); });
 document.addEventListener('visibilitychange', () => {

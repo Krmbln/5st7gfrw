@@ -1018,9 +1018,12 @@ function loop(now) {
     t = (now - t0wall) / 1000;
     // follow the sound only while it really plays (not in the no-sound fallback, not while
     // it loads or seeks): otherwise the picture would snap back to the sound's 0
-    if (!noAudio && !snd.paused && !snd.ended && !snd.seeking && snd.readyState >= 3 &&
-        t < snd.duration && Math.abs(snd.currentTime - t) > 0.05) {
-      t = snd.currentTime; t0wall = now - t * 1000;
+    if (!noAudio && !snd.paused && !snd.ended && !snd.seeking && snd.readyState >= 3 && t < snd.duration) {
+      const d = snd.currentTime - t;
+      // a sound that stalled while loading catches up with the picture (it never jumps back);
+      // small drift: the picture follows the sound
+      if (d < -0.5 && t < snd.duration - 0.2) snd.currentTime = t;
+      else if (Math.abs(d) > 0.05) { t = snd.currentTime; t0wall = now - t * 1000; }
     }
     render(t);
   }
